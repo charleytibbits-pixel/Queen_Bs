@@ -23,7 +23,7 @@ public class ArcadeDriveOpMode extends OpMode {
     }
 
     public void loop() {
-        throttle = gamepad1.left_stick_y *-0.5;  // forward/backward
+        throttle = gamepad1.left_stick_y *0.5;  // forward/backward
         strafe   = gamepad1.right_stick_x;   // left/right (side to side)
         spin     = gamepad1.right_stick_x*0.5;  // rotation
 // Show joystick information as some other illustrative data
