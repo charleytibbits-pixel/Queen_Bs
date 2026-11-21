@@ -70,8 +70,8 @@ import static com.qualcomm.hardware.rev.RevHubOrientationOnRobot.xyzOrientation;
  * Finally, edit this OpMode to use at least one angle around an axis to orient your Hub.
  */
 @TeleOp(name = "Sensor: IMU Non-Orthogonal", group = "Sensor")
-@Disabled     // Comment this out to add to the OpMode list
-public class SensorIMUNonOrthogonal extends LinearOpMode
+//@Disabled     // Comment this out to add to the OpMode list
+public class ImuSensor extends LinearOpMode
 {
     // The IMU sensor object
     IMU imu;

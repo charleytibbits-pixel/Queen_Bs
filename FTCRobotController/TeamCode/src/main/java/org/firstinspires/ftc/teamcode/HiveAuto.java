@@ -1,294 +1,209 @@
 package org.firstinspires.ftc.teamcode;
 
-import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
-import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
-import com.qualcomm.robotcore.hardware.IMU;
-import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-
 /*
- * HIVE AUTONOMOUS
- * ---------------
- * 1. Forward ~3 inches
- * 2. Turn RIGHT 90 degrees
- * 3. Forward 2 squares
- * 4. Turn LEFT 90 degrees
- * 5. Forward 1 square
- * 6. Turn LEFT 90 degrees
- * 7. Shoot all 4 balls into the hive
- * 8. Back up a couple of inches
- * 9. Drive diagonally back to the loading dock
- * 10. Park (stop and stay still)
+ * Encoder-based autonomous for a 2-motor drivetrain (tank style, no IMU needed).
+ * One motor drives the back-left wheel, one drives the back-right wheel.
  *
- * This assumes:
- *  - A MECANUM drivetrain (needed to drive diagonally) with 4 motors that have encoders
- *  - The Control Hub's built-in IMU (for accurate turns)
- *  - A flywheel shooter motor + a servo that pushes one ball into the flywheel at a time
- *
- * The motor/servo names below MUST match the names in your Driver Station configuration.
+ * BEFORE RUNNING:
+ *   1. Each drive motor's ENCODER cable must be plugged into the encoder port
+ *      right next to that motor's power port on the hub.
+ *   2. Change the motor names below to match your robot configuration exactly.
+ *   3. Fill in the numbers in the "EDIT THESE" section.
+ *   4. Put the robot on blocks (wheels off the ground) for the first test.
  */
-@Autonomous(name = "Hive Auto", group = "Auto")
+@Autonomous(name = "HiveAuto", group = "Auto")
 public class HiveAuto extends LinearOpMode {
 
-    // ======================= SETTINGS YOU WILL TUNE =======================
+    // ======================= EDIT THESE TO MATCH YOUR ROBOT =======================
 
-    // One FTC field tile ("square") is 24 inches.
-    static final double SQUARE = 24.0;
+    // Encoder ticks for ONE full turn of the motor's output shaft.
+    //   goBILDA Yellow Jacket 312 RPM = 537.7     goBILDA 435 RPM = 384.5
+    //   goBILDA Yellow Jacket 223 RPM = 751.8     REV HD Hex 20:1 = 560
+    //   REV HD Hex 40:1 = 1120                    REV Core Hex = 288
+    // goBILDA 5203 series: CHECK the last 4 digits of the part number on your motor's label.
+    //   ...-0005 (1150 RPM) = 145.1    ...-0014 (435 RPM) = 384.5    ...-0019 (312 RPM) = 537.7
+    //   ...-0027 (223 RPM) = 751.8     ...-0051 (117 RPM) = 1425.1   ...-0071 (84 RPM)  = 1993.6
+    static final double TICKS_PER_MOTOR_REV = 537.7;  // set for 312 RPM - change if yours is different
 
-    // Encoder ticks per wheel rotation.
-    //   goBILDA 312 RPM motor = 537.7   |   goBILDA 435 RPM = 384.5   |   REV HD Hex 20:1 = 560
-    static final double TICKS_PER_REV = 537.7;
-    // Wheel diameter in inches. goBILDA 104mm mecanum = 4.09 in, 96mm = 3.78 in
-    static final double WHEEL_DIAMETER_IN = 4.09;
-    static final double TICKS_PER_INCH = TICKS_PER_REV / (WHEEL_DIAMETER_IN * Math.PI);
+    // If gears/belts/chain sit between the motor and the wheel, put the ratio here.
+    // Motor connected straight to the wheel = 1.0
+    static final double DRIVE_GEAR_REDUCTION = 1.0;
 
-    // Mecanum wheels slip a little when going sideways. Raise this if diagonal moves come up short.
-    static final double STRAFE_CORRECTION = 1.1;
+    // Wheel diameter in inches. REV 90mm traction/omni = 3.54, REV 75mm = 2.95,
+    // goBILDA 96mm = 3.78, goBILDA 104mm = 4.09
+    static final double WHEEL_DIAMETER_INCHES = 96.0 / 25.4;  // your 96mm wheels
 
-    // The robot stops everything after this many seconds (FTC autonomous is 30 seconds).
-    static final double TIME_LIMIT_SECONDS = 30.0;
+    // Distance between the left and right driven wheels (center to center), in inches.
+    // Measure it, then TUNE it with the 360-degree turn test.
+    static final double TRACK_WIDTH_INCHES = 14.0;  // your measured 14 inches - tune with the turn test
 
-    static final double DRIVE_POWER = 0.5;   // 0 to 1. Start slow while testing!
-    static final double TURN_POWER  = 0.4;
+    // ----- Shooter settings (tune these on the field) -----
+    static final double LAUNCH_POWER     = 0.5;   // flywheel power, 0 to 1. Lower it if shots fly too far.
+    static final long   SPIN_UP_MS       = 5000;;  // time for the flywheel to reach full speed before the first ball
+    static final double FEEDER_POWER     = -1.0;   // revolving door speed. Make it -1.0 if it spins the wrong way.
+    static final long   FEED_ONE_BALL_MS = 1000;   // how long the door turns to push ONE ball in
+    static final long   RECOVER_MS       = 600;   // pause between balls so the flywheel speeds back up
+    static final int    BALL_COUNT       = 4;
 
-    // Diagonal move back to the loading dock (inches).
-    //   FORWARD is + / BACKWARD is -     RIGHT is + / LEFT is -
-    // Measure on your field and change these!
-    static final double DIAG_FORWARD_IN = -30;  // backward 30 inches
-    static final double DIAG_RIGHT_IN   = -30;  // left 30 inches
+    static final double DRIVE_SPEED = 0.5;
+    static final double TURN_SPEED  = 0.35;
 
-    // Shooter settings
-    static final int    NUM_BALLS          = 4;
-    static final double SHOOTER_VELOCITY   = 1600;  // ticks per second — tune for distance
-    static final double FEEDER_REST        = 0.0;   // servo position when waiting
-    static final double FEEDER_PUSH        = 0.5;   // servo position that pushes a ball in
-    static final long   SPIN_UP_MS         = 1500;  // time for flywheel to reach speed
-    static final long   PUSH_MS            = 300;   // time the servo stays pushed
-    static final long   BETWEEN_SHOTS_MS   = 500;   // time for flywheel to recover between balls
+    LaunchWheel launch = new LaunchWheel ();
 
-    // ======================= HARDWARE =======================
-    private DcMotor frontLeft, frontRight, backLeft, backRight;
-    private DcMotorEx shooter;
-    private Servo feeder;
-    private IMU imu;
+    // =============================================================================
 
-    // Counts the seconds since PLAY was pressed
-    private final ElapsedTime matchTimer = new ElapsedTime();
+    static final double TICKS_PER_INCH =
+            (TICKS_PER_MOTOR_REV * DRIVE_GEAR_REDUCTION) / (WHEEL_DIAMETER_INCHES * Math.PI);
+
+    private DcMotor leftDrive, rightDrive;
+    private DcMotor launchMotor;
+    private CRServo feeder;
+    private final IntakeWheel intakeWheel = new IntakeWheel();  // uses the IntakeWheel.java file
+    private final ElapsedTime timer = new ElapsedTime();
 
     @Override
     public void runOpMode() {
-        initHardware();
+        // Names must match your Driver Hub configuration EXACTLY.
+        leftDrive  = hardwareMap.get(DcMotor.class, "left_motor");
+        rightDrive = hardwareMap.get(DcMotor.class, "right_motor");
 
-        telemetry.addLine("Ready! Press PLAY.");
-        telemetry.update();
-        waitForStart();
-        matchTimer.reset();   // start the 30-second clock
-        imu.resetYaw();   // the direction we face at START becomes 0 degrees
+        // One side must be reversed so "forward" spins both wheels forward.
+        // If the robot spins in place when told to drive straight, swap these two.
+        leftDrive.setDirection(DcMotorSimple.Direction.FORWARD);
+        rightDrive.setDirection(DcMotorSimple.Direction.REVERSE);
 
-        if (!active()) return;
-
-        // ---------- The path ----------
-        drive(3, 0);                    // 1. forward 3 inches
-        turnTo(-90);                    // 2. turn RIGHT 90 (right = negative angle)
-        drive(2 * SQUARE, 0);           // 3. forward 2 squares
-        turnTo(0);                      // 4. turn LEFT 90 (back to facing start direction)
-        drive(1 * SQUARE, 0);           // 5. forward 1 square
-        turnTo(90);                     // 6. turn LEFT another 90
-        shootAllBalls();                // 7. shoot 4 balls into the hive
-        drive(-2, 0);                   // 8. back up 2 inches
-        drive(DIAG_FORWARD_IN, DIAG_RIGHT_IN); // 9. diagonal to loading dock
-        park();                         // 10. park
-
-        // Whether we finished or ran out of time, make sure everything is off.
-        stopEverything();
-        if (matchTimer.seconds() >= TIME_LIMIT_SECONDS) {
-            telemetry.addLine("Stopped: 30 seconds are up!");
-        } else {
-            telemetry.addData("Autonomous done in", "%.1f seconds", matchTimer.seconds());
-        }
-        telemetry.update();
-    }
-
-    // ======================= 30-SECOND TIME LIMIT =======================
-    /**
-     * Use this instead of opModeIsActive().
-     * It is true only while the OpMode is running AND we are under the time limit.
-     */
-    private boolean active() {
-        return opModeIsActive() && matchTimer.seconds() < TIME_LIMIT_SECONDS;
-    }
-
-    /**
-     * Use this instead of sleep(). It waits, but quits early if time runs out.
-     */
-    private void pause(long milliseconds) {
-        ElapsedTime t = new ElapsedTime();
-        while (active() && t.milliseconds() < milliseconds) {
-            idle();
-        }
-    }
-
-    /** Turn off every motor and put the feeder back. */
-    private void stopEverything() {
-        stopDrive();
-        shooter.setVelocity(0);
-        feeder.setPosition(FEEDER_REST);
-    }
-
-    // ======================= SETUP =======================
-    private void initHardware() {
-        frontLeft  = hardwareMap.get(DcMotor.class, "frontLeft");
-        frontRight = hardwareMap.get(DcMotor.class, "frontRight");
-        backLeft   = hardwareMap.get(DcMotor.class, "backLeft");
-        backRight  = hardwareMap.get(DcMotor.class, "backRight");
-        shooter    = hardwareMap.get(DcMotorEx.class, "shooter");
-        feeder     = hardwareMap.get(Servo.class, "feeder");
-        imu        = hardwareMap.get(IMU.class, "imu");
-
-        // Left side motors usually need to be reversed so all wheels spin "forward" together.
-        // If the robot spins or drives backward when it should go forward, swap these.
-        frontLeft.setDirection(DcMotorSimple.Direction.REVERSE);
-        backLeft.setDirection(DcMotorSimple.Direction.REVERSE);
-        frontRight.setDirection(DcMotorSimple.Direction.FORWARD);
-        backRight.setDirection(DcMotorSimple.Direction.FORWARD);
-
-        for (DcMotor m : new DcMotor[]{frontLeft, frontRight, backLeft, backRight}) {
+        for (DcMotor m : new DcMotor[]{leftDrive, rightDrive}) {
             m.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
             m.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
             m.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         }
 
-        shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        feeder.setPosition(FEEDER_REST);
+        // Shooter hardware. Names must match the configuration EXACTLY (capital letters count).
+        //launchMotor = hardwareMap.get(DcMotor.class, "Launch_motor");
+        feeder      = hardwareMap.get(CRServo.class, "crServo");
+        //launchMotor.setDirection(DcMotorSimple.Direction.FORWARD); // swap to REVERSE if the flywheel spins backward
+        //launchMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT); // let the flywheel coast to a stop
+        feeder.setPower(0);
 
-        // Tell the IMU how the Control Hub is mounted on your robot. CHANGE THESE to match!
-        imu.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(
-                RevHubOrientationOnRobot.LogoFacingDirection.UP,
-                RevHubOrientationOnRobot.UsbFacingDirection.FORWARD)));
-    }
+        // Intake (set up inside IntakeWheel.java, motor name "IntakeWheel")
+        intakeWheel.init(hardwareMap, telemetry);
 
-    // ======================= DRIVING =======================
-    /**
-     * Drive using encoders. Works straight, sideways, or diagonal (mecanum).
-     * @param forwardIn inches forward (negative = backward)
-     * @param rightIn   inches right   (negative = left)
-     */
-    private void drive(double forwardIn, double rightIn) {
-        if (!active()) return;
+        launch.init(hardwareMap);
 
-        int y = (int) Math.round(forwardIn * TICKS_PER_INCH);
-        int x = (int) Math.round(rightIn * TICKS_PER_INCH * STRAFE_CORRECTION);
 
-        // Mecanum wheel math
-        int fl = y + x;
-        int fr = y - x;
-        int bl = y - x;
-        int br = y + x;
+        telemetry.addData("Status", "Ready. Encoders reset.");
+        telemetry.addData("Ticks per inch", "%.1f", TICKS_PER_INCH);
+        telemetry.update();
 
-        // Scale power so all wheels finish at the same time (keeps diagonals straight)
-        double max = Math.max(Math.max(Math.abs(fl), Math.abs(fr)), Math.max(Math.abs(bl), Math.abs(br)));
-        if (max == 0) return;
+        waitForStart();
 
-        setTarget(frontLeft, fl);
-        setTarget(frontRight, fr);
-        setTarget(backLeft, bl);
-        setTarget(backRight, br);
+        // ===================== YOUR AUTONOMOUS PATH GOES HERE =====================
+        // Positive inches = forward.  Positive degrees = turn LEFT.
+        drive(20, DRIVE_SPEED, 5.5);    // forward 20 inches
+        turn(-90, TURN_SPEED, 4);      // turn right 90 degrees1
+        drive(32, DRIVE_SPEED, 4);    // forward 24 inches
+        turn(90, TURN_SPEED, 4);     // turn left 90 degrees
+        drive(15, DRIVE_SPEED, 4);    // forward 24 inches
+        turn(-110, TURN_SPEED, 4);      // turn right 110 degrees
+        //drive(2, DRIVE_SPEED, 4);    // forward 24 inches
 
-        frontLeft.setPower(DRIVE_POWER * Math.abs(fl) / max);
-        frontRight.setPower(DRIVE_POWER * Math.abs(fr) / max);
-        backLeft.setPower(DRIVE_POWER * Math.abs(bl) / max);
-        backRight.setPower(DRIVE_POWER * Math.abs(br) / max);
+        shootBalls();                   // shoot all four balls into the hive
+        // ==========================================================================
 
-        ElapsedTime timer = new ElapsedTime();
-        while (active() && timer.seconds() < 5 &&
-                (frontLeft.isBusy() || frontRight.isBusy() || backLeft.isBusy() || backRight.isBusy())) {
-            telemetry.addData("Driving", "fwd %.1f in, right %.1f in", forwardIn, rightIn);
-            telemetry.update();
-        }
-
-        stopDrive();
-        for (DcMotor m : new DcMotor[]{frontLeft, frontRight, backLeft, backRight}) {
-            m.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        }
-        pause(150); // short pause so the robot settles
-    }
-
-    private void setTarget(DcMotor m, int ticks) {
-        m.setTargetPosition(m.getCurrentPosition() + ticks);
-        m.setMode(DcMotor.RunMode.RUN_TO_POSITION);
+        telemetry.addData("Status", "Path complete");
+        telemetry.update();
+        sleep(1000);
     }
 
     /**
-     * Turn to an exact heading using the IMU.
-     * 0 = the direction the robot faced at start. Positive = left, negative = right.
+     * Shoots all four balls into the hive:
+     * spin up the flywheel, then turn the revolving door to push in one ball at a time,
+     * pausing between balls so the flywheel gets back to full speed.
      */
-    private void turnTo(double targetDegrees) {
-        ElapsedTime timer = new ElapsedTime();
-        while (active() && timer.seconds() < 3) {
-            double heading = imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
-            double error = angleWrap(targetDegrees - heading);
+    public void shootBalls() {
+        if (!opModeIsActive()) return;
 
-            if (Math.abs(error) < 1.0) break;  // close enough (within 1 degree)
+        // 1. Spin up the flywheel
+       // launchMotor.setPower(LAUNCH_POWER);
+        telemetry.addData("Status", "Spinning up flywheel");
+        telemetry.update();
+        launch.launch(0.5);
 
-            // Slow down as we get close so we don't overshoot
-            double power = Math.max(0.12, Math.min(TURN_POWER, Math.abs(error) * 0.02));
-            power *= Math.signum(error);
+        sleep(SPIN_UP_MS);
 
-            // Positive power = turn left
-            frontLeft.setPower(-power);
-            backLeft.setPower(-power);
-            frontRight.setPower(power);
-            backRight.setPower(power);
+        // 2. Turn on the intake so it keeps pushing balls toward the revolving door
+        intakeWheel.intake(IntakeWheel.INTAKE_SPEED);
 
-            telemetry.addData("Turning to", targetDegrees);
-            telemetry.addData("Heading", "%.1f", heading);
+        // 3. Feed the balls one at a time
+        for (int ball = 1; ball <= BALL_COUNT && opModeIsActive(); ball++) {
+            telemetry.addData("Status", "Shooting ball %d of %d", ball, BALL_COUNT);
             telemetry.update();
-        }
-        stopDrive();
-        pause(150);
-    }
 
-    private double angleWrap(double degrees) {
-        while (degrees > 180)  degrees -= 360;
-        while (degrees < -180) degrees += 360;
-        return degrees;
-    }
-
-    private void stopDrive() {
-        frontLeft.setPower(0);
-        frontRight.setPower(0);
-        backLeft.setPower(0);
-        backRight.setPower(0);
-    }
-
-    // ======================= SHOOTING =======================
-    private void shootAllBalls() {
-        shooter.setVelocity(SHOOTER_VELOCITY);
-        pause(SPIN_UP_MS);
-
-        for (int i = 1; i <= NUM_BALLS && active(); i++) {
-            telemetry.addData("Shooting ball", i);
-            telemetry.update();
-            feeder.setPosition(FEEDER_PUSH);
-            pause(PUSH_MS);
-            feeder.setPosition(FEEDER_REST);
-            pause(BETWEEN_SHOTS_MS);
+            feeder.setPower(FEEDER_POWER);   // turn the door
+            sleep(FEED_ONE_BALL_MS);
+            feeder.setPower(0);              // stop the door
+            sleep(RECOVER_MS);               // let the flywheel speed back up
         }
 
-        shooter.setVelocity(0);
+        // 4. Turn everything off
+        feeder.setPower(0);
+        intakeWheel.intake(IntakeWheel.MOTOR_OFF);
+        //imu.setPower(0);
+        launch.launch(0);
+
     }
 
-    // ======================= PARKING =======================
-    private void park() {
-        stopDrive();
-        // BRAKE mode (set in initHardware) holds the robot still.
-        // If you need to move into a parking zone, add a drive() here, e.g. drive(0, 6);
-        feeder.setPosition(FEEDER_REST);
+    /** Drive straight. Positive = forward, negative = backward. */
+    public void drive(double inches, double speed, double timeoutSeconds) {
+        int t = (int) Math.round(inches * TICKS_PER_INCH);
+        moveByTicks(t, t, speed, timeoutSeconds);
+    }
+
+    /** Turn in place. Positive degrees = left (counter-clockwise), negative = right. */
+    public void turn(double degrees, double speed, double timeoutSeconds) {
+        double arcInches = Math.PI * TRACK_WIDTH_INCHES * (degrees / 360.0);
+        int t = (int) Math.round(arcInches * TICKS_PER_INCH);
+        // Left wheel goes backward, right wheel goes forward to turn left.
+        moveByTicks(-t, t, speed, timeoutSeconds);
+    }
+
+    /** Moves each side by its own number of ticks, then stops. */
+    private void moveByTicks(int leftTicks, int rightTicks, double speed, double timeoutSeconds) {
+        if (!opModeIsActive()) return;
+
+        leftDrive.setTargetPosition(leftDrive.getCurrentPosition() + leftTicks);
+        rightDrive.setTargetPosition(rightDrive.getCurrentPosition() + rightTicks);
+
+        leftDrive.setMode(DcMotor.RunMode.RUN_TO_POSITION);
+        rightDrive.setMode(DcMotor.RunMode.RUN_TO_POSITION);
+
+        timer.reset();
+        leftDrive.setPower(Math.abs(speed));
+        rightDrive.setPower(Math.abs(speed));
+
+        // Keep going until a wheel reaches its target, time runs out, or Stop is pressed.
+        while (opModeIsActive()
+                && timer.seconds() < timeoutSeconds
+                && leftDrive.isBusy() && rightDrive.isBusy()) {
+
+            telemetry.addData("Target  L R", "%d %d",
+                    leftDrive.getTargetPosition(), rightDrive.getTargetPosition());
+            telemetry.addData("Current L R", "%d %d",
+                    leftDrive.getCurrentPosition(), rightDrive.getCurrentPosition());
+            telemetry.update();
+        }
+
+        leftDrive.setPower(0);
+        rightDrive.setPower(0);
+        leftDrive.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        rightDrive.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        sleep(150); // short pause so the robot settles before the next move
     }
 }
