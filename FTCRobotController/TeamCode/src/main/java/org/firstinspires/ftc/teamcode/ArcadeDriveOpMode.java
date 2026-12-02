@@ -77,12 +77,18 @@ public class ArcadeDriveOpMode extends OpMode {
             } else {
                 revolve.revolve(0);
             }
+            int launcherTicks = launch.flywheelMotor.getCurrentPosition();
             if (launchOn == false) {
                 launch.launch(0);
             } else {
-                launch.launch(0.5);
+                launch.launch(-0.5);
             }
+            launcherTicks  = launch.flywheelMotor.getCurrentPosition();
+            double ticksPerSecond = launch.flywheelMotor.getVelocity();
+            double launcherRPM    = ticksPerSecond / 28 * 60;
 
+            telemetry.addData("Launcher encoder ticks", launcherTicks);
+            telemetry.addData("Launcher speed", "%.0f RPM", launcherRPM);
             // ---------- IMU check ----------
             // Turn LEFT -> Yaw goes UP.  Turn RIGHT -> Yaw goes DOWN.  Press Y to reset Yaw to 0.
             if (gamepad1.y) {
@@ -94,7 +100,7 @@ public class ArcadeDriveOpMode extends OpMode {
             //telemetry.addData("Pitch", "%.1f", angles.getPitch(AngleUnit.DEGREES));
             //telemetry.addData("Roll", "%.1f", angles.getRoll(AngleUnit.DEGREES));
             //telemetry.addData("Launcher", launchOn ? "ON" : "OFF");
+            telemetry.addData("Launcher encoder ticks", launcherTicks);
         }
-
     }
 }

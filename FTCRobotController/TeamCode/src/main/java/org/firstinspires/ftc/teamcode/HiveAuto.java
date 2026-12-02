@@ -134,7 +134,7 @@ public class HiveAuto extends LinearOpMode {
        // launchMotor.setPower(LAUNCH_POWER);
         telemetry.addData("Status", "Spinning up flywheel");
         telemetry.update();
-        launch.launch(0.5);
+        launch.launch(-0.54);
 
         sleep(SPIN_UP_MS);
 
