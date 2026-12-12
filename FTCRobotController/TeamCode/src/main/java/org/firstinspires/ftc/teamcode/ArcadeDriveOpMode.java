@@ -77,14 +77,14 @@ public class ArcadeDriveOpMode extends OpMode {
             } else {
                 revolve.revolve(0);
             }
-            int launcherTicks = launch.flywheelMotor.getCurrentPosition();
+            int launcherTicks = launch.motor.getCurrentPosition();
             if (launchOn == false) {
                 launch.launch(0);
             } else {
-                launch.launch(-0.5);
+                launch.launch(-1500);
             }
-            launcherTicks  = launch.flywheelMotor.getCurrentPosition();
-            double ticksPerSecond = launch.flywheelMotor.getVelocity();
+            launcherTicks  = launch.motor.getCurrentPosition();
+            double ticksPerSecond = launch.motor.getVelocity();
             double launcherRPM    = ticksPerSecond / 28 * 60;
 
             telemetry.addData("Launcher encoder ticks", launcherTicks);

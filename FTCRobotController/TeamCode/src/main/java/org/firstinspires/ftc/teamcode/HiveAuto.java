@@ -106,15 +106,16 @@ public class HiveAuto extends LinearOpMode {
 
         // ===================== YOUR AUTONOMOUS PATH GOES HERE =====================
         // Positive inches = forward.  Positive degrees = turn LEFT.
-        drive(20, DRIVE_SPEED, 5.5);    // forward 20 inches
-        turn(-90, TURN_SPEED, 4);      // turn right 90 degrees1
-        drive(32, DRIVE_SPEED, 4);    // forward 24 inches
-        turn(90, TURN_SPEED, 4);     // turn left 90 degrees
-        drive(15, DRIVE_SPEED, 4);    // forward 24 inches
-        turn(-110, TURN_SPEED, 4);      // turn right 110 degrees
+        drive(-8, DRIVE_SPEED, 5.5);    // forward 20 inches
+        shootBalls();
+        turn(-110, TURN_SPEED, 4);      // turn right 90 degrees1
+        drive(6, DRIVE_SPEED, 4);    // forward 24 inches
+        turn(-90, TURN_SPEED, 4);     // turn left 90 degrees
+        drive(85, DRIVE_SPEED, 4);    // forward 24 inches
+        //turn(-110, TURN_SPEED, 4);      // turn right 110 degrees
         //drive(2, DRIVE_SPEED, 4);    // forward 24 inches
 
-        shootBalls();                   // shoot all four balls into the hive
+                          // shoot all four balls into the hive
         // ==========================================================================
 
         telemetry.addData("Status", "Path complete");
@@ -134,7 +135,7 @@ public class HiveAuto extends LinearOpMode {
        // launchMotor.setPower(LAUNCH_POWER);
         telemetry.addData("Status", "Spinning up flywheel");
         telemetry.update();
-        launch.launch(-0.54);
+        launch.launch(-1500);
 
         sleep(SPIN_UP_MS);
 
